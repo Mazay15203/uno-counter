@@ -2,6 +2,7 @@
 const app=document.getElementById('app');
 const colors=['#f6cb51','#74dcb2','#81b6ff','#ff8680','#c8a9ff','#ffad72'];
 const KEY='uno-score-v1';
+const GUIDE_KEY='uno-guide-seen-v1';
 const fresh=()=>({version:1,started:false,count:4,players:['Игрок 1','Игрок 2','Игрок 3','Игрок 4','Игрок 5','Игрок 6'],mode:'classic',limit:500,rounds:[],draft:[],winner:-1,roster:[],archive:[],pendingArchives:[]});
 let state=fresh(), editing=-1, toastTimer, localAvailable=false, syncStatus='saved',manageRoster=false;
 const validSaved=s=>s?.version===1&&Array.isArray(s.players)&&s.players.length===6&&Array.isArray(s.rounds)&&Number.isInteger(s.count)&&s.count>=3&&s.count<=6;
@@ -69,7 +70,7 @@ function renderArchive(){
 function openArchive(){archiveLimit=20;renderArchive();archiveDialog.showModal();}
 document.getElementById('archive-close').addEventListener('click',()=>archiveDialog.close());
 document.getElementById('archive-more').addEventListener('click',()=>{archiveLimit+=20;renderArchive();});
-function header(){return '<header><div class="brand"><div class="mark" aria-hidden="true"><span></span></div><div><h1>UNO — счёт игры</h1><p class="sub">'+(state.started?state.count+(state.count<=4?' игрока · ':' игроков · ')+(state.mode==='classic'?'Классический счёт':'Штрафные очки'):'Удобный счёт для вашей компании')+'</p></div></div>'+(state.started?'<div class="header-actions"><button class="quiet" data-action="new">Новая игра</button><button class="quiet danger" data-action="reset">Сбросить счёт</button></div>':'')+'</header><button class="secondary archive-nav" data-action="archive"><span>Архив игр</span><span class="archive-nav-count">'+state.archive.length+'</span></button>'}
+function header(){return '<header><div class="brand"><div class="mark" aria-hidden="true"><span></span></div><div><h1>UNO — счёт игры</h1><p class="sub">'+(state.started?state.count+(state.count<=4?' игрока · ':' игроков · ')+(state.mode==='classic'?'Классический счёт':'Штрафные очки'):'Удобный счёт для вашей компании')+'</p></div></div>'+(state.started?'<div class="header-actions"><button class="quiet" data-action="new">Новая игра</button><button class="quiet danger" data-action="reset">Сбросить счёт</button></div>':'')+'</header><div class="top-nav"><button class="secondary archive-nav" data-action="archive"><span>Архив игр</span><span class="archive-nav-count">'+state.archive.length+'</span></button><button class="secondary guide-nav" data-action="guide" aria-label="Как пользоваться"><span aria-hidden="true">?</span> Помощь</button></div>'}
 function rosterPanel(){
   if(!state.roster.length)return '<p class="small roster-hint">Имена будут сохранены после начала игры.</p>';
   const selected=new Set(people().filter(customName).map(rosterKey));
@@ -133,6 +134,7 @@ if(d.add!==undefined){const i=Number(d.add);state.draft[i]=String(Math.min(99999
 if(d.mic!==undefined){openVoice(Number(d.mic));return}
 if(d.edit!==undefined){const i=Number(d.edit);if(editing>=0&&!confirm('Отменить предыдущие изменения?'))return;editing=i;state.draft=state.rounds[i].raw.map(String);state.winner=state.rounds[i].winner;persist();game();document.getElementById('round').scrollIntoView({behavior:'smooth'});return}
 switch(d.action){case'manage-roster':manageRoster=!manageRoster;setup();break;
+case'guide':openGuide();break;
 case'backup':openBackup();break;
 case'voice':openVoice(-1);break;
 case'archive':openArchive();break;
@@ -341,4 +343,12 @@ document.getElementById('backup-copy').addEventListener('click',async()=>{
  try{if(window.UnoNative?.copyBackup)window.UnoNative.copyBackup(data);else await navigator.clipboard.writeText(data);backupStatus.textContent='Копия скопирована. Сохраните её в надёжном месте.';}catch{backupInput.select();backupStatus.textContent='Выделите и скопируйте текст вручную.';}
 });
 document.getElementById('backup-restore').addEventListener('click',()=>{try{if(importBackup(backupInput.value)){backupDialog.close();notify('Резервная копия восстановлена.');}}catch(e){backupStatus.textContent=e.message;}}); 
+const guideDialog=document.getElementById('guide-dialog');
+function openGuide(){if(!guideDialog.open)guideDialog.showModal();}
+function showGuideOnce(){try{if(localStorage.getItem(GUIDE_KEY)==='1')return;}catch{}openGuide();}
+function dismissGuide(){guideDialog.close();}
+document.getElementById('guide-close').addEventListener('click',dismissGuide);
+document.getElementById('guide-done').addEventListener('click',dismissGuide);
+guideDialog.addEventListener('close',()=>{try{localStorage.setItem(GUIDE_KEY,'1');}catch{}});
 initialize();
+showGuideOnce();

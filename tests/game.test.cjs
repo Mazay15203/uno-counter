@@ -2,14 +2,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('app/src/main/assets/app.js','utf8');
-const handlers={}, elements=new Map();
-function el(id){if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',value:'',open:false,classList:{add(){},remove(){},toggle(){}},setAttribute(){},addEventListener(k,f){if(id==='app')handlers[k]=f},querySelector(){return el('dummy')},querySelectorAll(){return[]},showModal(){this.open=true},close(){this.open=false},scrollIntoView(){}});return elements.get(id)}
-let persisted='', promptAnswer='Алекс';
-const c=vm.createContext({document:{getElementById:el,addEventListener(){},hidden:false},window:{scrollTo(){}},localStorage:{getItem(){return persisted},setItem(k,v){persisted=v}},confirm:()=>true,prompt:()=>promptAnswer,clearTimeout(){},setTimeout(){},console});
+const handlers={}, elements=new Map(),storage=new Map();
+function el(id){if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',value:'',open:false,classList:{add(){},remove(){},toggle(){}},setAttribute(){},events:{},addEventListener(k,f){this.events[k]=f;if(id==='app')handlers[k]=f},querySelector(){return el('dummy')},querySelectorAll(){return[]},showModal(){this.open=true},close(){if(this.open){this.open=false;this.events.close?.()}},scrollIntoView(){}});return elements.get(id)}
+let promptAnswer='Алекс';
+const c=vm.createContext({document:{getElementById:el,addEventListener(){},hidden:false},window:{scrollTo(){}},localStorage:{getItem(k){return storage.get(k)??null},setItem(k,v){storage.set(k,v)}},confirm:()=>true,prompt:()=>promptAnswer,clearTimeout(){},setTimeout(){},console});
 vm.runInContext(source,c);
 const run=code=>vm.runInContext(code,c);
 const click=dataset=>handlers.click({target:{closest(){return{dataset}}}});
-const data=()=>JSON.parse(persisted);
+const data=()=>JSON.parse(storage.get('uno-score-v1'));
+assert.equal(el('guide-dialog').open,true,'guide appears on first launch');
+const beforeGuide=storage.get('uno-score-v1');
+el('guide-done').events.click();
+assert.equal(el('guide-dialog').open,false);
+assert.equal(storage.get('uno-guide-seen-v1'),'1');
+assert.equal(storage.get('uno-score-v1'),beforeGuide,'guide does not change game data');
+run('showGuideOnce()');assert.equal(el('guide-dialog').open,false,'guide does not repeat on next launch');
+click({action:'guide'});assert.equal(el('guide-dialog').open,true,'help always opens from navigation');
+el('guide-close').events.click();assert.equal(el('guide-dialog').open,false);
 click({count:'3'});
 run("state.players=['Алеккс','Мария','Павел','Игрок 4','Игрок 5','Игрок 6']");
 click({action:'start'}); click({win:'0'}); run("state.draft=['0','20','50']");click({action:'save'});
@@ -20,7 +29,7 @@ run('deleteSavedPlayer(1)');assert.ok(!data().roster.includes('Мария'));ass
 assert.equal(run("parseNumber('тридцать пять')"),35);
 assert.equal(run("parseNumber('минус двадцать')"),null);
 assert.equal(run('validateBackup(state)'),true);
-const snapshot=persisted;run('state.archive=[];persist()');c.snapshot=snapshot;assert.equal(run('importBackup(snapshot)'),true);assert.equal(data().archive.length,1);
+const snapshot=storage.get('uno-score-v1');run('state.archive=[];persist()');c.snapshot=snapshot;assert.equal(run('importBackup(snapshot)'),true);assert.equal(data().archive.length,1);
 run("state.mode='penalty';state.players=['Алекс','Борис','Олег','Игрок 4','Игрок 5','Игрок 6']");
 click({action:'start'});run("state.draft=['0','20','50']");click({action:'save'});assert.deepEqual(data().rounds[0].points,[0,20,50]);assert.equal(run('league()[0].i'),0);
-console.log('PASS: classic and penalty scoring, archive integrity, roster rename/delete, voice parser, backup restore, persistence');
+console.log('PASS: classic and penalty scoring, archive integrity, roster rename/delete, voice parser, backup restore, persistence, first-launch guide and reopening');
