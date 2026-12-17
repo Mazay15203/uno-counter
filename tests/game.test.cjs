@@ -1,0 +1,26 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('app/src/main/assets/app.js','utf8');
+const handlers={}, elements=new Map();
+function el(id){if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',value:'',open:false,classList:{add(){},remove(){},toggle(){}},setAttribute(){},addEventListener(k,f){if(id==='app')handlers[k]=f},querySelector(){return el('dummy')},querySelectorAll(){return[]},showModal(){this.open=true},close(){this.open=false},scrollIntoView(){}});return elements.get(id)}
+let persisted='', promptAnswer='Алекс';
+const c=vm.createContext({document:{getElementById:el,addEventListener(){},hidden:false},window:{scrollTo(){}},localStorage:{getItem(){return persisted},setItem(k,v){persisted=v}},confirm:()=>true,prompt:()=>promptAnswer,clearTimeout(){},setTimeout(){},console});
+vm.runInContext(source,c);
+const run=code=>vm.runInContext(code,c);
+const click=dataset=>handlers.click({target:{closest(){return{dataset}}}});
+const data=()=>JSON.parse(persisted);
+click({count:'3'});
+run("state.players=['Алеккс','Мария','Павел','Игрок 4','Игрок 5','Игрок 6']");
+click({action:'start'}); click({win:'0'}); run("state.draft=['0','20','50']");click({action:'save'});
+assert.deepEqual(data().rounds[0].points,[70,0,0]);
+click({action:'new'});assert.equal(data().archive.length,1);assert.equal(data().archive[0].players[0],'Алеккс');
+run('renameSavedPlayer(0)');assert.equal(data().roster[0],'Алекс');assert.equal(data().archive[0].players[0],'Алеккс');
+run('deleteSavedPlayer(1)');assert.ok(!data().roster.includes('Мария'));assert.equal(data().archive[0].players[1],'Мария');
+assert.equal(run("parseNumber('тридцать пять')"),35);
+assert.equal(run("parseNumber('минус двадцать')"),null);
+assert.equal(run('validateBackup(state)'),true);
+const snapshot=persisted;run('state.archive=[];persist()');c.snapshot=snapshot;assert.equal(run('importBackup(snapshot)'),true);assert.equal(data().archive.length,1);
+run("state.mode='penalty';state.players=['Алекс','Борис','Олег','Игрок 4','Игрок 5','Игрок 6']");
+click({action:'start'});run("state.draft=['0','20','50']");click({action:'save'});assert.deepEqual(data().rounds[0].points,[0,20,50]);assert.equal(run('league()[0].i'),0);
+console.log('PASS: classic and penalty scoring, archive integrity, roster rename/delete, voice parser, backup restore, persistence');
