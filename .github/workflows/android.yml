@@ -1,0 +1,58 @@
+name: Build signed Android APK
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test local game logic
+        run: node tests/game.test.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Assemble signed APK
+        env:
+          SIGNING_BUNDLE: ${{ secrets.UNO_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGNING_BUNDLE" == *:* ]] || { echo 'Add UNO_SIGNING_BUNDLE under Settings → Secrets and variables → Actions'; exit 1; }
+          SIGNING_PASSWORD="${SIGNING_BUNDLE%%:*}"
+          KEY_B64="${SIGNING_BUNDLE#*:}"
+          [[ "$SIGNING_PASSWORD" =~ ^[0-9a-f]{48}$ ]] && [[ -n "$KEY_B64" ]]
+          echo "::add-mask::$SIGNING_PASSWORD"
+          echo "::add-mask::$KEY_B64"
+          umask 077
+          export UNO_KEYSTORE_PATH="$RUNNER_TEMP/uno-release.p12"
+          export UNO_KEYSTORE_PASSWORD="$SIGNING_PASSWORD"
+          trap 'rm -f "$UNO_KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEY_B64" | base64 --decode > "$UNO_KEYSTORE_PATH"
+          unset SIGNING_BUNDLE SIGNING_PASSWORD KEY_B64
+          gradle --no-daemon :app:assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk UNO-Score.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNO-Score-APK
+          path: UNO-Score.apk
+          retention-days: 7
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/uno-release.p12"
